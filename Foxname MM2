@@ -1,0 +1,3 @@
+loadstring(game:HttpGet("https://raw.githubusercontent.com/xv3gasx/Murder-Mystery-2/refs/heads/main/Release.lua"))()
+
+loadstring(game:HttpGet("https://api.project-reverse.org/run/eyJpZCI6IjgzYWZlZTIzLWMxMzItNGI2OC1hNDU3LTdkM2ExYWQ0MTMxMyIsImtpbmQiOiJsb2FkZXIifQ"))()
