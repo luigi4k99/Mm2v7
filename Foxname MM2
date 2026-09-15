@@ -1,3 +1,1895 @@
-loadstring(game:HttpGet("https://api.project-reverse.org/run/eyJpZCI6IjgzYWZlZTIzLWMxMzItNGI2OC1hNDU3LTdkM2ExYWQ0MTMxMyIsImtpbmQiOiJsb2FkZXIifQ"))()
+-- ============================================================
+-- 2btr Hub - NullUI Version (Mobile Friendly)
+-- ============================================================
 
-loadstring(game:HttpGet("https://raw.githubusercontent.com/xv3gasx/Murder-Mystery-2/refs/heads/main/Release.lua"))()
+local NullLib = loadstring(game:HttpGet("https://raw.githubusercontent.com/ginzuss/nullui/refs/heads/main/NullUI.lua"))()
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+
+-- ============================================================
+-- WINDOW
+-- ============================================================
+local Window = NullLib:CreateWindow({
+    Name = "2btrHub",
+    Title = "2btr Hub",
+    Subtitle = "MM2 Utility",
+    BadgeText = "v1.4",
+    Icon = "https://i.postimg.cc/QxPqrLGq/image-Photoroom.png",
+    WatermarkIcon = "https://i.postimg.cc/QxPqrLGq/image-Photoroom.png",
+    ShowHideButtonIcon = "https://i.postimg.cc/8CWY0LCY/raw-68251a78f0683b2ed02ae20e25f976ea.png",
+    ShowHideButtonSize = 38,
+    ConfigFolder = "2btrHub",
+    ConfigName = "Default",
+    TabPosition = "Left",
+    ShowTabTitle = true,
+    WelcomeNotification = true
+})
+
+local fps = 60
+RunService.RenderStepped:Connect(function(deltaTime)
+    fps = math.floor(1 / deltaTime)
+    Window:SetWatermark(string.format("2btr Hub | User: %s | FPS: %d", LocalPlayer.Name, fps))
+end)
+
+-- ============================================================
+-- TABS
+-- ============================================================
+local MainTab      = Window:CreateTab({ Name = "Main",      Icon = "house",           Description = "Movement & character" })
+local PlayerTab    = Window:CreateTab({ Name = "Player",    Icon = "user",            Description = "ESP & visuals" })
+local CombatTab    = Window:CreateTab({ Name = "Combat",    Icon = "sword",           Description = "Hitbox, auto kill & aimbot" })
+local TrollTab     = Window:CreateTab({ Name = "Troll",     Icon = "drama",           Description = "Fling & protection" })
+local FarmTab      = Window:CreateTab({ Name = "Farm",      Icon = "coins",           Description = "Auto coin farm" })
+local AnimationTab = Window:CreateTab({ Name = "Animation", Icon = "person-standing", Description = "Animation packs" })
+local EmoteTab     = Window:CreateTab({ Name = "Emotes",    Icon = "smile",           Description = "Play any emote" })
+local TeleportTab  = Window:CreateTab({ Name = "Teleport",  Icon = "map-pin",         Description = "Player & world TP" })
+local ExtraTab     = Window:CreateTab({ Name = "Extra",     Icon = "sparkles",        Description = "Lighting & world" })
+
+-- ============================================================
+-- SHARED DATA
+-- ============================================================
+local MapNames = {
+    "Hospital3","Office3","House2","Hotel","Mansion",
+    "Factory","Bank","School","Lab","ResearchFacility",
+    "BioLab","BeachResort","Pier","Workplace","Mansion2","Yacht","MilBase","PoliceStation"
+}
+
+local function GetActiveMap()
+    for _, name in pairs(MapNames) do
+        local map = workspace:FindFirstChild(name)
+        if map then return map end
+    end
+    return nil
+end
+
+local function TeleportTo(cframe)
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChild("HumanoidRootPart") then
+        char.HumanoidRootPart.CFrame = cframe
+    end
+end
+
+-- ============================================================
+-- ROLE DETECTION (Shared)
+-- ============================================================
+local function GetPlayerRole(player)
+    local char = player.Character
+    local backpack = player:FindFirstChild("Backpack")
+    if not char and not backpack then return "Innocent" end
+
+    if (char and char:FindFirstChild("Knife")) or (backpack and backpack:FindFirstChild("Knife")) then
+        return "Murderer"
+    end
+
+    if (char and (char:FindFirstChild("Gun") or char:FindFirstChild("Revolver")))
+        or (backpack and (backpack:FindFirstChild("Gun") or backpack:FindFirstChild("Revolver"))) then
+        return "Sheriff"
+    end
+
+    if (char and char:FindFirstChild("Hero")) or (backpack and backpack:FindFirstChild("Hero")) then
+        return "Hero"
+    end
+
+    return "Innocent"
+end
+
+-- ============================================================
+-- EXTRA TAB - LIGHTING
+-- ============================================================
+local ExtraLeft = ExtraTab:CreateSection({ Title = "Lighting & Atmosphere", Description = "World lighting controls", Side = "Left" })
+local ExtraRight = ExtraTab:CreateSection({ Title = "Brightness & Effects", Description = "Light and time", Side = "Right" })
+
+ExtraLeft:AddColorPicker({
+    Text = "Ambient Color", Flag = "AmbientColor",
+    DefaultColor = game.Lighting.Ambient,
+    Callback = function(color)
+        game.Lighting.Ambient = color
+        game.Lighting.OutdoorAmbient = color
+    end
+})
+
+ExtraLeft:AddColorPicker({
+    Text = "Fog Color", Flag = "FogColor",
+    DefaultColor = game.Lighting.FogColor,
+    Callback = function(color) game.Lighting.FogColor = color end
+})
+
+ExtraLeft:AddSlider({
+    Text = "Fog Density (End)", Flag = "FogEnd",
+    Min = 100, Max = 5000, Default = 5000,
+    Callback = function(v) game.Lighting.FogEnd = v end
+})
+
+ExtraRight:AddSlider({
+    Text = "Brightness", Flag = "Brightness",
+    Min = 0, Max = 10, Default = 2,
+    Callback = function(v) game.Lighting.Brightness = v end
+})
+
+ExtraRight:AddSlider({
+    Text = "Time of Day", Flag = "TimeOfDay",
+    Min = 0, Max = 24, Default = 14,
+    Callback = function(v) game.Lighting.ClockTime = v end
+})
+
+ExtraRight:AddToggle({
+    Text = "Global Shadows", Flag = "GlobalShadows",
+    Default = game.Lighting.GlobalShadows,
+    Callback = function(s) game.Lighting.GlobalShadows = s end
+})
+
+-- ============================================================
+-- TELEPORT TAB
+-- ============================================================
+local TPWorld = TeleportTab:CreateSection({ Title = "World Teleport", Description = "Map locations", Side = "Left" })
+local TPPlayer = TeleportTab:CreateSection({ Title = "Player Teleport", Description = "Teleport to players", Side = "Right" })
+
+TPWorld:AddButton({
+    Text = "Teleport to Lobby", Icon = "home",
+    Callback = function()
+        TeleportTo(CFrame.new(-8.67327880859375, -66.89867401123047, -4.764404296875))
+    end
+})
+
+local SelectedTPPlayer = "None"
+
+local TPPlayerDropdown = TPPlayer:AddDropdown({
+    Text = "Select Player", Flag = "TPPlayerSelect",
+    Values = {"None"}, Default = "None",
+    Callback = function(v) SelectedTPPlayer = v end
+})
+
+task.spawn(function()
+    while task.wait(3) do
+        local list = {"None"}
+        for _, p in pairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer then table.insert(list, p.Name) end
+        end
+        pcall(function() TPPlayerDropdown:SetValues(list) end)
+    end
+end)
+
+TPPlayer:AddButton({
+    Text = "Teleport to Selected", Icon = "navigation",
+    Callback = function()
+        if SelectedTPPlayer == "None" then return end
+        local t = Players:FindFirstChild(SelectedTPPlayer)
+        if t and t.Character and t.Character:FindFirstChild("HumanoidRootPart") then
+            TeleportTo(t.Character.HumanoidRootPart.CFrame * CFrame.new(0, 3, 0))
+        end
+    end
+})
+
+local KeepTP = false
+TPPlayer:AddToggle({
+    Text = "Keep TP (Auto)", Flag = "KeepTP",
+    Default = false,
+    Callback = function(s) KeepTP = s end
+})
+
+task.spawn(function()
+    while task.wait(0.1) do
+        if KeepTP and SelectedTPPlayer ~= "None" then
+            local t = Players:FindFirstChild(SelectedTPPlayer)
+            if t and t.Character and t.Character:FindFirstChild("HumanoidRootPart") then
+                TeleportTo(t.Character.HumanoidRootPart.CFrame * CFrame.new(0, 3, 0))
+            end
+        end
+    end
+end)
+
+-- ============================================================
+-- ANIMATION TAB
+-- ============================================================
+local Packs = {
+    Ninja      = { idle = {656117400, 656118341}, walk = 656121766, run = 656118852, jump = 656117878, fall = 656115606, climb = 656114359 },
+    Mage       = { idle = {707742142, 707855907}, walk = 707897309, run = 707861613, jump = 707853694, fall = 707829716, climb = 707826056 },
+    Levitation = { idle = {616006778, 616008087}, walk = 616013216, run = 616010382, jump = 616008936, fall = 616005863, climb = 616003713 },
+    Cartoony   = { idle = {742637544, 742638445}, walk = 742640026, run = 742638842, jump = 742637942, fall = 742637151, climb = 742636889 },
+    Knight     = { idle = {657595757, 657568135}, walk = 657552124, run = 657564596, jump = 658409194, fall = 657600338, climb = 658360781 },
+    Robot      = { idle = {616088211, 616089559}, walk = 616095330, run = 616091570, jump = 616090535, fall = 616087089, climb = 616086039 }
+}
+
+local currentSelectedPack = nil
+
+local function SetAnimationPack(packData)
+    if not packData then return end
+    local char = LocalPlayer.Character
+    if not char then return end
+    local animate = char:FindFirstChild("Animate")
+    if not animate then return end
+
+    pcall(function()
+        if packData.idle then
+            animate.idle.Animation1.AnimationId = "http://www.roblox.com/asset/?id=" .. packData.idle[1]
+            animate.idle.Animation2.AnimationId = "http://www.roblox.com/asset/?id=" .. packData.idle[2]
+        end
+        if packData.walk then animate.walk.WalkAnim.AnimationId = "http://www.roblox.com/asset/?id=" .. packData.walk end
+        if packData.run then animate.run.RunAnim.AnimationId = "http://www.roblox.com/asset/?id=" .. packData.run end
+        if packData.jump then animate.jump.JumpAnim.AnimationId = "http://www.roblox.com/asset/?id=" .. packData.jump end
+        if packData.fall then animate.fall.FallAnim.AnimationId = "http://www.roblox.com/asset/?id=" .. packData.fall end
+        if packData.climb and animate:FindFirstChild("climb") then animate.climb.ClimbAnim.AnimationId = "http://www.roblox.com/asset/?id=" .. packData.climb end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.Jump = true end
+    end)
+end
+
+LocalPlayer.CharacterAdded:Connect(function()
+    task.wait(0.7)
+    if currentSelectedPack then SetAnimationPack(currentSelectedPack) end
+end)
+
+local AnimLeft = AnimationTab:CreateSection({ Title = "Animation Packs", Description = "Choose a pack", Side = "Left" })
+local AnimRight = AnimationTab:CreateSection({ Title = "Selection", Description = "Currently active", Side = "Right" })
+
+local function makePackToggle(name, key)
+    AnimLeft:AddToggle({
+        Text = name .. " Animation", Flag = name .. "Anim",
+        Default = false,
+        Callback = function(s)
+            if s then
+                currentSelectedPack = Packs[key]
+                SetAnimationPack(Packs[key])
+            else
+                if currentSelectedPack == Packs[key] then currentSelectedPack = nil end
+            end
+        end
+    })
+end
+
+makePackToggle("Ninja", "Ninja")
+makePackToggle("Mage", "Mage")
+makePackToggle("Levitation", "Levitation")
+makePackToggle("Cartoony", "Cartoony")
+makePackToggle("Knight", "Knight")
+makePackToggle("Robot", "Robot")
+
+-- ============================================================
+-- EMOTES TAB
+-- ============================================================
+local Emotes = {
+    { Name = "Wave",           Id = 507770239  },
+    { Name = "Point",          Id = 507770453  },
+    { Name = "Dance",          Id = 507771019  },
+    { Name = "Laugh",          Id = 507770818  },
+    { Name = "Cheer",          Id = 507770677  },
+    { Name = "Salute",         Id = 3360686498 },
+    { Name = "Shrug",          Id = 3360692915 },
+    { Name = "Stadium",        Id = 3360689775 },
+    { Name = "Dance2",         Id = 3333475822 },
+    { Name = "Dance3",         Id = 3333481186 },
+    { Name = "Floss",          Id = 3576968026 },
+    { Name = "Dab",            Id = 3551999206 },
+    { Name = "Orange Justice", Id = 3576967640 },
+    { Name = "Kick",           Id = 3333497876 },
+    { Name = "Karate",         Id = 3576967484 },
+    { Name = "Backflip",       Id = 3551998947 },
+    { Name = "Sit",            Id = 2506281703 },
+    { Name = "Lay",            Id = 2825746228 },
+    { Name = "Ninja",          Id = 3333477029 },
+    { Name = "Zombie",         Id = 3333481943 },
+    { Name = "Dance4",         Id = 4555808220 },
+    { Name = "Dance5",         Id = 4680664999 },
+    { Name = "Dance6",         Id = 507770989  },
+    { Name = "Robot",          Id = 3333494790 },
+    { Name = "Levitate",       Id = 3333498253 },
+    { Name = "Bubbly",         Id = 3333493463 },
+    { Name = "Old Man",        Id = 3333484130 },
+    { Name = "Happy",          Id = 4841407499 },
+    { Name = "Slav",           Id = 4454055866 },
+    { Name = "Floppy",         Id = 3333481468 },
+    { Name = "Cry",            Id = 4868703416 },
+    { Name = "Scream",         Id = 4841407499 },
+    { Name = "Boneless",       Id = 3333474184 },
+    { Name = "Macarena",       Id = 3333493779 },
+    { Name = "Party",          Id = 3333484697 },
+    { Name = "Ghoul",          Id = 3333496853 },
+    { Name = "Pirate",         Id = 750781874  },
+    { Name = "Twirl",          Id = 3333483200 },
+    { Name = "Tilt",           Id = 3333496267 },
+    { Name = "Air Guitar",     Id = 3333488365 },
+}
+
+local EmoteLeft  = EmoteTab:CreateSection({ Title = "Emotes (1)", Description = "First half", Side = "Left" })
+local EmoteRight = EmoteTab:CreateSection({ Title = "Emotes (2)", Description = "Second half", Side = "Right" })
+
+local function PlayEmote(emoteId)
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+
+    local animator = hum:FindFirstChildOfClass("Animator")
+    if animator then
+        for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+            track:Stop()
+        end
+    end
+
+    local anim = Instance.new("Animation")
+    anim.AnimationId = "rbxassetid://" .. emoteId
+
+    local ok, track = pcall(function() return hum:LoadAnimation(anim) end)
+    if ok and track then
+        track:Play()
+    end
+end
+
+local halfway = math.floor(#Emotes / 2)
+for i, emote in ipairs(Emotes) do
+    local section = (i <= halfway) and EmoteLeft or EmoteRight
+    section:AddButton({
+        Text = emote.Name,
+        Icon = "smile",
+        Callback = function() PlayEmote(emote.Id) end
+    })
+end
+
+EmoteLeft:AddButton({
+    Text = "Stop All Emotes",
+    Icon = "square",
+    Callback = function()
+        local char = LocalPlayer.Character
+        if not char then return end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local animator = hum and hum:FindFirstChildOfClass("Animator")
+        if animator then
+            for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+                track:Stop()
+            end
+        end
+    end
+})
+
+-- ============================================================
+-- FARM TAB
+-- ============================================================
+local AutoFarmEnabled = false
+local FarmSpeed = 30
+local currentFarmTween = nil
+
+local function GetNearestCoin()
+    local map = GetActiveMap()
+    if not map then return nil end
+    local container = map:FindFirstChild("CoinContainer")
+    if not container then return nil end
+    local character = LocalPlayer.Character
+    if not character or not character:FindFirstChild("HumanoidRootPart") then return nil end
+
+    local nearestCoin, shortestDistance = nil, math.huge
+    for _, coin in pairs(container:GetChildren()) do
+        if coin.Name == "Coin_Server" and coin:IsA("Part") then
+            local d = (character.HumanoidRootPart.Position - coin.Position).Magnitude
+            if d < shortestDistance then shortestDistance = d; nearestCoin = coin end
+        end
+    end
+    return nearestCoin
+end
+
+task.spawn(function()
+    while task.wait(0.1) do
+        local isAlive = LocalPlayer:GetAttribute("Alive") == true
+        if AutoFarmEnabled and isAlive then
+            local character = LocalPlayer.Character
+            if not character or not character:FindFirstChild("HumanoidRootPart") then continue end
+            if currentFarmTween then continue end
+
+            local targetCoin = GetNearestCoin()
+            if targetCoin and targetCoin.Parent then
+                local root = character.HumanoidRootPart
+                local distance = (root.Position - targetCoin.Position).Magnitude
+                local duration = distance / FarmSpeed
+                character.Humanoid.PlatformStand = true
+
+                currentFarmTween = TweenService:Create(root, TweenInfo.new(duration, Enum.EasingStyle.Linear), {
+                    CFrame = targetCoin.CFrame + Vector3.new(0, 1, 0)
+                })
+                currentFarmTween:Play()
+
+                local connection
+                connection = targetCoin.AncestryChanged:Connect(function()
+                    if not targetCoin:IsDescendantOf(workspace) and currentFarmTween then
+                        currentFarmTween:Cancel()
+                    end
+                end)
+
+                currentFarmTween.Completed:Wait()
+                if targetCoin and targetCoin.Parent then targetCoin:Destroy() end
+                if connection then connection:Disconnect() end
+                currentFarmTween = nil
+                character.Humanoid.PlatformStand = false
+            end
+        else
+            if currentFarmTween then
+                currentFarmTween:Cancel()
+                currentFarmTween = nil
+                if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+                    LocalPlayer.Character.Humanoid.PlatformStand = false
+                end
+            end
+        end
+    end
+end)
+
+local FarmLeft = FarmTab:CreateSection({ Title = "Auto Coin Farm", Description = "Collect coins automatically", Side = "Left" })
+
+FarmLeft:AddToggle({
+    Text = "Auto Collect Coins", Flag = "AutoFarm",
+    Default = false,
+    Callback = function(s)
+        AutoFarmEnabled = s
+        if not s and currentFarmTween then currentFarmTween:Cancel(); currentFarmTween = nil end
+    end
+})
+
+FarmLeft:AddSlider({
+    Text = "Farm Speed", Flag = "FarmSpeed",
+    Min = 10, Max = 100, Default = 30,
+    Callback = function(v) FarmSpeed = v end
+})
+
+-- ============================================================
+-- TROLL TAB
+-- ============================================================
+local AntiFlingEnabled = false
+local FlingTargetEnabled = false
+local FlingMurderer = false
+local FlingSheriff = false
+local SelectedPlayer = "None"
+
+RunService.Stepped:Connect(function()
+    if not AntiFlingEnabled then return end
+    if FlingMurderer or FlingSheriff or FlingTargetEnabled then return end
+    local char = LocalPlayer.Character
+    if char then
+        local root = char:FindFirstChild("HumanoidRootPart")
+        if root and root.Velocity.Magnitude > 150 then
+            root.Velocity = Vector3.zero
+            root.RotVelocity = Vector3.zero
+        end
+        for _, p in pairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer and p.Character then
+                for _, part in pairs(p.Character:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        part.CanCollide = false
+                        part.Velocity = Vector3.new(0, 0, 0)
+                    end
+                end
+            end
+        end
+    end
+end)
+
+local function GetMurderer()
+    for _, p in pairs(Players:GetPlayers()) do
+        if p.Character and (p.Character:FindFirstChild("Knife") or p.Backpack:FindFirstChild("Knife")) then return p end
+    end
+end
+
+local function GetSheriff()
+    for _, p in pairs(Players:GetPlayers()) do
+        if p.Character and (p.Character:FindFirstChild("Gun") or p.Backpack:FindFirstChild("Gun") or p.Character:FindFirstChild("Revolver") or p.Backpack:FindFirstChild("Revolver")) then return p end
+    end
+end
+
+RunService.Heartbeat:Connect(function()
+    local target = nil
+    if FlingMurderer then target = GetMurderer()
+    elseif FlingSheriff then target = GetSheriff()
+    elseif FlingTargetEnabled and SelectedPlayer ~= "None" then target = Players:FindFirstChild(SelectedPlayer) end
+
+    if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+        local lroot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        local lhum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        local troot = target.Character.HumanoidRootPart
+        if lroot and lhum then
+            for _, part in pairs(LocalPlayer.Character:GetDescendants()) do
+                if part:IsA("BasePart") then part.CanCollide = true end
+            end
+            lroot.CFrame = troot.CFrame * CFrame.Angles(0, math.rad(math.random(0, 360)), 0)
+            lroot.Velocity = Vector3.new(8000, 8000, 8000)
+            lroot.RotVelocity = Vector3.new(8000, 8000, 8000)
+        end
+    end
+end)
+
+local TrollLeft = TrollTab:CreateSection({ Title = "Protection", Description = "Anti-fling", Side = "Left" })
+local TrollRight = TrollTab:CreateSection({ Title = "Fling", Description = "Fling targets", Side = "Right" })
+
+TrollLeft:AddToggle({
+    Text = "Anti-Fling", Flag = "AntiFling", Default = false,
+    Callback = function(s) AntiFlingEnabled = s end
+})
+
+TrollRight:AddToggle({
+    Text = "Fling Murderer", Flag = "FlingMurderer", Default = false,
+    Callback = function(s) FlingMurderer = s end
+})
+
+TrollRight:AddToggle({
+    Text = "Fling Sheriff", Flag = "FlingSheriff", Default = false,
+    Callback = function(s) FlingSheriff = s end
+})
+
+local PlayerDropdown = TrollRight:AddDropdown({
+    Text = "Select Player", Flag = "TrollPlayerSelect",
+    Values = {"None"}, Default = "None",
+    Callback = function(v) SelectedPlayer = v end
+})
+
+task.spawn(function()
+    while task.wait(3) do
+        local list = {"None"}
+        for _, p in pairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer then table.insert(list, p.Name) end
+        end
+        pcall(function() PlayerDropdown:SetValues(list) end)
+    end
+end)
+
+TrollRight:AddToggle({
+    Text = "Fling Target", Flag = "FlingTarget", Default = false,
+    Callback = function(s)
+        FlingTargetEnabled = s
+        if not s then
+            local lroot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            if lroot then lroot.Velocity = Vector3.zero; lroot.RotVelocity = Vector3.zero end
+        end
+    end
+})
+
+-- ============================================================
+-- COMBAT TAB - HITBOX & AUTO GRAB
+-- ============================================================
+local HitboxEnabled = false
+local HitboxSize = 10
+local AutoGrabGunEnabled = false
+local GrabConnection = nil
+local isGrabbing = false
+
+local function FindGunDrop()
+    for _, mapName in pairs(MapNames) do
+        local map = workspace:FindFirstChild(mapName)
+        if map then
+            local gunDrop = map:FindFirstChild("GunDrop")
+            if gunDrop then return gunDrop end
+        end
+    end
+end
+
+local function CanGrabGun()
+    local character = LocalPlayer.Character
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    if (character and character:FindFirstChild("Knife")) or (backpack and backpack:FindFirstChild("Knife")) then return false end
+    if LocalPlayer:GetAttribute("Alive") ~= true then return false end
+    return true
+end
+
+local function GrabGun()
+    if isGrabbing or not CanGrabGun() then return end
+    isGrabbing = true
+    local gunDrop = FindGunDrop()
+    local character = LocalPlayer.Character
+    if gunDrop and character and character:FindFirstChild("HumanoidRootPart") then
+        local root = character.HumanoidRootPart
+        local oldCFrame = root.CFrame
+        root.CFrame = gunDrop.CFrame + Vector3.new(0, 3, 0)
+        task.wait(0.2)
+        root.CFrame = oldCFrame
+    end
+    task.wait(0.6)
+    isGrabbing = false
+end
+
+local function GetKnifeSafe()
+    local character = LocalPlayer.Character
+    if not character then return nil end
+    local knife = character:FindFirstChild("Knife")
+    if knife then return knife end
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    knife = backpack and backpack:FindFirstChild("Knife")
+    if knife then
+        local hum = character:FindFirstChildOfClass("Humanoid")
+        if hum then
+            pcall(function() hum:EquipTool(knife) end)
+        end
+        return knife
+    end
+    return nil
+end
+
+local CombatLeft = CombatTab:CreateSection({ Title = "Hitbox", Description = "Expand hitboxes", Side = "Left" })
+local CombatRight = CombatTab:CreateSection({ Title = "Auto Actions", Description = "Auto grab & kill", Side = "Right" })
+
+CombatLeft:AddToggle({
+    Text = "Hitbox Expander", Flag = "HitboxEnabled", Default = false,
+    Callback = function(s)
+        HitboxEnabled = s
+        if not s then
+            for _, player in pairs(Players:GetPlayers()) do
+                if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+                    local root = player.Character.HumanoidRootPart
+                    root.Size = Vector3.new(2, 2, 1)
+                    root.Transparency = 1
+                    root.CanCollide = true
+                end
+            end
+        end
+    end
+})
+
+CombatLeft:AddSlider({
+    Text = "Hitbox Size", Flag = "HitboxSize",
+    Min = 2, Max = 50, Default = 10,
+    Callback = function(v) HitboxSize = v end
+})
+
+CombatRight:AddToggle({
+    Text = "Auto Grab Gun", Flag = "AutoGrabGun", Default = false,
+    Callback = function(s)
+        AutoGrabGunEnabled = s
+        if s then
+            if GrabConnection then GrabConnection:Disconnect() end
+            GrabConnection = RunService.Heartbeat:Connect(function()
+                if AutoGrabGunEnabled and not isGrabbing and CanGrabGun() and FindGunDrop() then GrabGun() end
+            end)
+        elseif GrabConnection then
+            GrabConnection:Disconnect(); GrabConnection = nil
+        end
+    end
+})
+
+RunService.RenderStepped:Connect(function()
+    if not HitboxEnabled then return end
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local root = player.Character.HumanoidRootPart
+            root.Size = Vector3.new(HitboxSize, HitboxSize, HitboxSize)
+            root.Transparency = 0.7
+            root.Color = Color3.fromRGB(255, 0, 0)
+            root.CanCollide = false
+        end
+    end
+end)
+
+-- ============================================================
+-- AUTO KILL (MURDERER)
+-- ============================================================
+local AutoKillMurdererEnabled = false
+local AutoKillMode = "Closest"
+local AutoKillSelectedTarget = "None"
+local AutoKillDistance = 5
+local AutoKillUseBackstab = true
+local AutoKillPrediction = true
+local AutoKillCooldown = 0.15
+local AutoKillOnlyAlive = true
+local AutoKillDropdown
+
+local function GetValidTargets()
+    local list = {}
+    local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    if not myRoot then return list end
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character then
+            local char = p.Character
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            local root = char:FindFirstChild("HumanoidRootPart")
+            if hum and root and (not AutoKillOnlyAlive or p:GetAttribute("Alive") == true) and hum.Health > 0 then
+                table.insert(list, {
+                    Player = p,
+                    Root = root,
+                    Humanoid = hum,
+                    Distance = (myRoot.Position - root.Position).Magnitude,
+                    Health = hum.Health
+                })
+            end
+        end
+    end
+    return list
+end
+
+local function PickTarget()
+    local targets = GetValidTargets()
+    if #targets == 0 then return nil end
+
+    if AutoKillMode == "Closest" then
+        table.sort(targets, function(a, b) return a.Distance < b.Distance end)
+        return targets[1]
+    elseif AutoKillMode == "Random" then
+        return targets[math.random(1, #targets)]
+    elseif AutoKillMode == "Low HP" then
+        table.sort(targets, function(a, b) return a.Health < b.Health end)
+        return targets[1]
+    elseif AutoKillMode == "Selected" then
+        local p = Players:FindFirstChild(AutoKillSelectedTarget)
+        if p and p.Character then
+            local hum = p.Character:FindFirstChildOfClass("Humanoid")
+            local root = p.Character:FindFirstChild("HumanoidRootPart")
+            local myR = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            if hum and root and myR then
+                return {
+                    Player = p, Root = root, Humanoid = hum,
+                    Distance = (myR.Position - root.Position).Magnitude,
+                    Health = hum.Health
+                }
+            end
+        end
+    end
+    return nil
+end
+
+task.spawn(function()
+    while task.wait() do
+        if not AutoKillMurdererEnabled then continue end
+
+        local role = GetPlayerRole(LocalPlayer)
+        if role ~= "Murderer" then continue end
+
+        local character = LocalPlayer.Character
+        if not character then continue end
+        local myRoot = character:FindFirstChild("HumanoidRootPart")
+        local myHum = character:FindFirstChildOfClass("Humanoid")
+        if not myRoot or not myHum then continue end
+
+        if LocalPlayer:GetAttribute("Alive") ~= true then continue end
+
+        local knife = GetKnifeSafe()
+        if not knife then continue end
+
+        local target = PickTarget()
+        if not target or not target.Root or not target.Root.Parent then continue end
+
+        if AutoKillUseBackstab then
+            local behindOffset = CFrame.new(0, 0, AutoKillDistance)
+            if AutoKillPrediction and target.Root.Velocity.Magnitude > 5 then
+                behindOffset = behindOffset + target.Root.Velocity * 0.1
+            end
+            myRoot.CFrame = target.Root.CFrame * behindOffset
+        else
+            myRoot.CFrame = CFrame.new(myRoot.Position, target.Root.Position)
+        end
+
+        pcall(function() knife:Activate() end)
+        task.wait(AutoKillCooldown)
+    end
+end)
+
+local AKLeft = CombatTab:CreateSection({ Title = "Auto Kill (Murderer)", Description = "Kill players automatically", Side = "Left" })
+local AKRight = CombatTab:CreateSection({ Title = "Auto Kill Settings", Description = "Targeting & movement", Side = "Right" })
+
+AKLeft:AddToggle({
+    Text = "Enable Auto Kill", Flag = "AutoKillMurderer", Default = false,
+    Callback = function(s)
+        AutoKillMurdererEnabled = s
+        if s then
+            local role = GetPlayerRole(LocalPlayer)
+            if role ~= "Murderer" then
+                Window:Notify({
+                    Title = "Auto Kill",
+                    Content = "You are not the Murderer!",
+                    Icon = "alert-circle",
+                    Duration = 3,
+                    Color = NullLib.Theme.Bad
+                })
+            else
+                Window:Notify({
+                    Title = "Auto Kill",
+                    Content = "Hunting started!",
+                    Icon = "sword",
+                    Duration = 2,
+                    Color = NullLib.Theme.Good
+                })
+            end
+        end
+    end
+})
+
+AKLeft:AddDropdown({
+    Text = "Target Mode", Flag = "AutoKillMode",
+    Values = { "Closest", "Random", "Low HP", "Selected" },
+    Default = "Closest",
+    Callback = function(v) AutoKillMode = v end
+})
+
+AutoKillDropdown = AKLeft:AddDropdown({
+    Text = "Selected Player", Flag = "AutoKillSelected",
+    Values = { "None" }, Default = "None",
+    Callback = function(v) AutoKillSelectedTarget = v end
+})
+
+task.spawn(function()
+    while task.wait(3) do
+        local list = { "None" }
+        for _, p in pairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer then table.insert(list, p.Name) end
+        end
+        pcall(function() AutoKillDropdown:SetValues(list) end)
+    end
+end)
+
+AKRight:AddSlider({
+    Text = "Backstab Distance", Flag = "AutoKillDist",
+    Min = 1, Max = 15, Default = 5,
+    Callback = function(v) AutoKillDistance = v end
+})
+
+AKRight:AddSlider({
+    Text = "Swing Cooldown (s)", Flag = "AutoKillCD",
+    Min = 0.05, Max = 1, Default = 0.15, Decimals = true,
+    Callback = function(v) AutoKillCooldown = v end
+})
+
+AKRight:AddToggle({
+    Text = "Backstab Teleport", Flag = "AutoKillBackstab", Default = true,
+    Callback = function(s) AutoKillUseBackstab = s end
+})
+
+AKRight:AddToggle({
+    Text = "Predict Movement", Flag = "AutoKillPredict", Default = true,
+    Callback = function(s) AutoKillPrediction = s end
+})
+
+AKRight:AddToggle({
+    Text = "Only Kill Alive Players", Flag = "AutoKillOnlyAlive", Default = true,
+    Callback = function(s) AutoKillOnlyAlive = s end
+})
+
+-- ============================================================
+-- AIMBOT / AUTO SHOOT (Sheriff)
+-- ============================================================
+local AimBotEnabled = false
+local AimBotOnlyMurderer = true
+local AimBotFOV = 200
+local AimBotTargetPart = "Head"
+local AimBotSmoothness = 0.15
+local AimBotAutoShoot = true
+local AimBotFireRate = 0.3
+local lastShot = 0
+local camera = workspace.CurrentCamera
+
+local function GetAimBotTarget()
+    local myChar = LocalPlayer.Character
+    if not myChar then return nil end
+    local myRoot = myChar:FindFirstChild("HumanoidRootPart")
+    if not myRoot then return nil end
+
+    local bestTarget = nil
+    local bestDist = AimBotFOV
+
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            local char = player.Character
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 and player:GetAttribute("Alive") == true then
+
+                if AimBotOnlyMurderer then
+                    local role = GetPlayerRole(player)
+                    if role ~= "Murderer" then continue end
+                end
+
+                local part = char:FindFirstChild(AimBotTargetPart)
+                    or char:FindFirstChild("HumanoidRootPart")
+                    or char:FindFirstChild("UpperTorso")
+                    or char:FindFirstChild("Torso")
+                if not part then continue end
+
+                local screenPos, onScreen = camera:WorldToViewportPoint(part.Position)
+                if onScreen then
+                    local screenCenter = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+                    local dist = (Vector2.new(screenPos.X, screenPos.Y) - screenCenter).Magnitude
+                    if dist < bestDist then
+                        bestDist = dist
+                        bestTarget = { player = player, part = part, character = char, hum = hum }
+                    end
+                end
+            end
+        end
+    end
+    return bestTarget
+end
+
+RunService.RenderStepped:Connect(function(dt)
+    if not AimBotEnabled then return end
+
+    local myRole = GetPlayerRole(LocalPlayer)
+    if AimBotAutoShoot and myRole ~= "Sheriff" then return end
+
+    local target = GetAimBotTarget()
+    if not target then return end
+
+    local targetPos = target.part.Position
+    local camPos = camera.CFrame.Position
+    local desiredCFrame = CFrame.new(camPos, targetPos)
+
+    if AimBotSmoothness > 0 then
+        camera.CFrame = camera.CFrame:Lerp(desiredCFrame, math.clamp(1 - AimBotSmoothness, 0.01, 1))
+    else
+        camera.CFrame = desiredCFrame
+    end
+
+    if AimBotAutoShoot then
+        local now = tick()
+        if now - lastShot >= AimBotFireRate then
+            local char = LocalPlayer.Character
+            local gun = char and (char:FindFirstChild("Gun") or char:FindFirstChild("Revolver"))
+            if not gun then
+                local backpack = LocalPlayer:FindFirstChild("Backpack")
+                gun = backpack and (backpack:FindFirstChild("Gun") or backpack:FindFirstChild("Revolver"))
+                if gun then
+                    local hum = char and char:FindFirstChildOfClass("Humanoid")
+                    if hum then hum:EquipTool(gun) end
+                end
+            end
+
+            if gun then
+                pcall(function() gun:Activate() end)
+                lastShot = now
+            end
+        end
+    end
+end)
+
+local AimLeft  = CombatTab:CreateSection({ Title = "Aimbot (Sheriff)", Description = "Auto-aim & shoot", Side = "Left" })
+local AimRight = CombatTab:CreateSection({ Title = "Aimbot Settings", Description = "Fine-tune", Side = "Right" })
+
+AimLeft:AddToggle({
+    Text = "Enable Aimbot", Flag = "AimbotEnabled", Default = false,
+    Callback = function(s) AimBotEnabled = s end
+})
+
+AimLeft:AddToggle({
+    Text = "Auto Shoot", Flag = "AimbotAutoShoot", Default = true,
+    Callback = function(s) AimBotAutoShoot = s end
+})
+
+AimLeft:AddToggle({
+    Text = "Only Target Murderer", Flag = "AimbotOnlyMurderer", Default = true,
+    Callback = function(s) AimBotOnlyMurderer = s end
+})
+
+AimLeft:AddDropdown({
+    Text = "Target Part", Flag = "AimbotPart",
+    Values = { "Head", "HumanoidRootPart", "UpperTorso", "Torso", "LowerTorso" },
+    Default = "Head",
+    Callback = function(v) AimBotTargetPart = v end
+})
+
+AimRight:AddSlider({
+    Text = "FOV (pixels)", Flag = "AimbotFOV",
+    Min = 50, Max = 800, Default = 200,
+    Callback = function(v) AimBotFOV = v end
+})
+
+AimRight:AddSlider({
+    Text = "Smoothness (0 = instant)", Flag = "AimbotSmooth",
+    Min = 0, Max = 0.9, Default = 0.15, Decimals = true,
+    Callback = function(v) AimBotSmoothness = v end
+})
+
+AimRight:AddSlider({
+    Text = "Fire Rate (s)", Flag = "AimbotFireRate",
+    Min = 0.05, Max = 2, Default = 0.3, Decimals = true,
+    Callback = function(v) AimBotFireRate = v end
+})
+
+-- ============================================================
+-- PLAYER ESP TAB (PRO ROBLOX STYLE)
+-- ============================================================
+local ESPEnabled = false
+local ShowNames = true
+local ShowDistance = true
+local ShowRoleTags = true
+local ShowHeadDot = true
+local ShowWeapon = true
+local ShowHealthBar = false
+local ChamsEnabled = false
+local BoxESPEnabled = true
+local CornerBrackets = true
+local GlowEnabled = true
+local boxFillEnabled = false
+local GunESPEnabled = false
+local CoinESPEnabled = false
+local ESPRange = 500
+local ESPThickness = 1.5
+
+local ESPColors = {
+    Default  = Color3.fromRGB(255, 255, 255),
+    Murder   = Color3.fromRGB(255, 40, 40),
+    Sheriff  = Color3.fromRGB(60, 170, 255),
+    Innocent = Color3.fromRGB(80, 230, 120),
+    Hero     = Color3.fromRGB(255, 200, 60),
+    Gun      = Color3.fromRGB(0, 255, 255),
+    Coin     = Color3.fromRGB(255, 215, 0)
+}
+
+local ESPFolder = Instance.new("Folder")
+ESPFolder.Name = "2btrESPFolder"
+ESPFolder.Parent = game:GetService("CoreGui")
+
+local function GetRoleColor(role)
+    if role == "Murderer" then return ESPColors.Murder end
+    if role == "Sheriff" then return ESPColors.Sheriff end
+    if role == "Hero" then return ESPColors.Hero end
+    if role == "Innocent" then return ESPColors.Innocent end
+    return ESPColors.Default
+end
+
+local function GetRoleLabel(role)
+    if role == "Murderer" then return "MURDERER" end
+    if role == "Sheriff" then return "SHERIFF" end
+    if role == "Hero" then return "HERO" end
+    return "INNOCENT"
+end
+
+local function RemoveESP(player)
+    for _, suffix in ipairs({ "_Box", "_Info", "_Head", "_Chams", "_Health", "_Weapon" }) do
+        local obj = ESPFolder:FindFirstChild(player.Name .. suffix)
+        if obj then obj:Destroy() end
+    end
+end
+
+local function CreateESP(player)
+    if player == LocalPlayer then return end
+    local character = player.Character
+    if not character then return end
+    local root = character:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    RemoveESP(player)
+    local role = GetPlayerRole(player)
+    local color = GetRoleColor(role)
+
+    if ChamsEnabled then
+        local chams = Instance.new("Highlight")
+        chams.Name = player.Name .. "_Chams"
+        chams.Adornee = character
+        chams.FillColor = color
+        chams.OutlineColor = Color3.new(1, 1, 1)
+        chams.FillTransparency = 0.6
+        chams.OutlineTransparency = 0.1
+        chams.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+        chams.Parent = ESPFolder
+    end
+
+    if BoxESPEnabled then
+        local box = Instance.new("BillboardGui")
+        box.Name = player.Name .. "_Box"
+        box.Adornee = root
+        box.Size = UDim2.new(3.5, 0, 5, 0)
+        box.AlwaysOnTop = true
+        box.LightInfluence = 0
+        box.MaxDistance = ESPRange > 0 and ESPRange or 2000
+        box.Parent = ESPFolder
+
+        local frame = Instance.new("Frame")
+        frame.Size = UDim2.new(1, 0, 1, 0)
+        frame.BackgroundTransparency = 1
+        frame.BorderSizePixel = 0
+        frame.Parent = box
+
+        if GlowEnabled then
+            local glow = Instance.new("UIStroke")
+            glow.Name = "Glow"
+            glow.Thickness = 6
+            glow.Color = color
+            glow.Transparency = 0.75
+            glow.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+            glow.Parent = frame
+        end
+
+        local outline = Instance.new("UIStroke")
+        outline.Name = "Outline"
+        outline.Thickness = ESPThickness
+        outline.Color = color
+        outline.Transparency = 0.05
+        outline.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        outline.Parent = frame
+
+        if boxFillEnabled then
+            frame.BackgroundColor3 = color
+            frame.BackgroundTransparency = 0.85
+        end
+
+        if CornerBrackets then
+            local cornerHolder = Instance.new("Frame")
+            cornerHolder.Name = "Corners"
+            cornerHolder.Size = UDim2.new(1, 0, 1, 0)
+            cornerHolder.BackgroundTransparency = 1
+            cornerHolder.Parent = box
+
+            local corners = {
+                { posH = UDim2.new(0, -1, 0, -1),   posV = UDim2.new(0, -1, 0, -1) },
+                { posH = UDim2.new(1, -13, 0, -1),  posV = UDim2.new(1, -1, 0, -1) },
+                { posH = UDim2.new(0, -1, 1, -1),   posV = UDim2.new(0, -1, 1, -13) },
+                { posH = UDim2.new(1, -13, 1, -1),  posV = UDim2.new(1, -1, 1, -13) },
+            }
+
+            for i, c in ipairs(corners) do
+                local h = Instance.new("Frame")
+                h.Name = "H" .. i
+                h.Position = c.posH
+                h.Size = UDim2.new(0, 14, 0, 2)
+                h.BackgroundColor3 = color
+                h.BorderSizePixel = 0
+                h.Parent = cornerHolder
+
+                local v = Instance.new("Frame")
+                v.Name = "V" .. i
+                v.Position = c.posV
+                v.Size = UDim2.new(0, 2, 0, 14)
+                v.BackgroundColor3 = color
+                v.BorderSizePixel = 0
+                v.Parent = cornerHolder
+            end
+        end
+    end
+
+    if ShowHeadDot then
+        local headDot = Instance.new("BillboardGui")
+        headDot.Name = player.Name .. "_Head"
+        headDot.Adornee = root
+        headDot.Size = UDim2.new(0, 8, 0, 8)
+        headDot.StudsOffset = Vector3.new(0, 3.2, 0)
+        headDot.AlwaysOnTop = true
+        headDot.MaxDistance = ESPRange > 0 and ESPRange or 2000
+        headDot.Parent = ESPFolder
+
+        local dot = Instance.new("Frame")
+        dot.Size = UDim2.new(1, 0, 1, 0)
+        dot.BackgroundColor3 = color
+        dot.BorderSizePixel = 0
+        dot.Parent = headDot
+
+        local dc = Instance.new("UICorner")
+        dc.CornerRadius = UDim.new(1, 0)
+        dc.Parent = dot
+
+        local ds = Instance.new("UIStroke")
+        ds.Thickness = 2
+        ds.Color = Color3.new(1, 1, 1)
+        ds.Transparency = 0.2
+        ds.Parent = dot
+    end
+
+    if ShowHealthBar then
+        local healthBar = Instance.new("BillboardGui")
+        healthBar.Name = player.Name .. "_Health"
+        healthBar.Adornee = root
+        healthBar.Size = UDim2.new(3.5, 0, 0, 6)
+        healthBar.StudsOffset = Vector3.new(0, -2.6, 0)
+        healthBar.AlwaysOnTop = true
+        healthBar.MaxDistance = ESPRange > 0 and ESPRange or 2000
+        healthBar.Parent = ESPFolder
+
+        local bg = Instance.new("Frame")
+        bg.Name = "Bg"
+        bg.Size = UDim2.new(1, 0, 1, 0)
+        bg.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+        bg.BorderSizePixel = 0
+        bg.Parent = healthBar
+
+        local bs = Instance.new("UIStroke")
+        bs.Thickness = 1
+        bs.Color = Color3.new(0, 0, 0)
+        bs.Parent = bg
+
+        local fill = Instance.new("Frame")
+        fill.Name = "Fill"
+        fill.Size = UDim2.new(1, 0, 1, 0)
+        fill.BackgroundColor3 = Color3.fromRGB(80, 230, 120)
+        fill.BorderSizePixel = 0
+        fill.Parent = bg
+    end
+
+    if ShowNames or ShowRoleTags or ShowDistance then
+        local info = Instance.new("BillboardGui")
+        info.Name = player.Name .. "_Info"
+        info.Adornee = root
+        info.Size = UDim2.new(0, 160, 0, 48)
+        info.StudsOffset = Vector3.new(0, 4.2, 0)
+        info.AlwaysOnTop = true
+        info.MaxDistance = ESPRange > 0 and ESPRange or 2000
+        info.Parent = ESPFolder
+
+        local holder = Instance.new("Frame")
+        holder.Name = "Holder"
+        holder.Size = UDim2.new(1, 0, 1, 0)
+        holder.BackgroundTransparency = 1
+        holder.Parent = info
+
+        local layout = Instance.new("UIListLayout")
+        layout.SortOrder = Enum.SortOrder.LayoutOrder
+        layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+        layout.Padding = UDim.new(0, 1)
+        layout.Parent = holder
+
+        if ShowRoleTags then
+            local roleLbl = Instance.new("TextLabel")
+            roleLbl.Name = "RoleLbl"
+            roleLbl.LayoutOrder = 1
+            roleLbl.Size = UDim2.new(1, 0, 0, 15)
+            roleLbl.BackgroundTransparency = 1
+            roleLbl.Text = GetRoleLabel(role)
+            roleLbl.TextColor3 = color
+            roleLbl.TextStrokeTransparency = 0
+            roleLbl.TextStrokeColor3 = Color3.new(0, 0, 0)
+            roleLbl.Font = Enum.Font.GothamBlack
+            roleLbl.TextSize = 12
+            roleLbl.Parent = holder
+        end
+
+        if ShowNames then
+            local nameLbl = Instance.new("TextLabel")
+            nameLbl.Name = "NameLbl"
+            nameLbl.LayoutOrder = 2
+            nameLbl.Size = UDim2.new(1, 0, 0, 14)
+            nameLbl.BackgroundTransparency = 1
+            nameLbl.Text = player.Name
+            nameLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+            nameLbl.TextStrokeTransparency = 0
+            nameLbl.TextStrokeColor3 = Color3.new(0, 0, 0)
+            nameLbl.Font = Enum.Font.GothamBold
+            nameLbl.TextSize = 12
+            nameLbl.Parent = holder
+        end
+
+        if ShowDistance then
+            local distLbl = Instance.new("TextLabel")
+            distLbl.Name = "DistLbl"
+            distLbl.LayoutOrder = 3
+            distLbl.Size = UDim2.new(1, 0, 0, 12)
+            distLbl.BackgroundTransparency = 1
+            distLbl.Text = "0m"
+            distLbl.TextColor3 = Color3.fromRGB(220, 220, 220)
+            distLbl.TextStrokeTransparency = 0.3
+            distLbl.TextStrokeColor3 = Color3.new(0, 0, 0)
+            distLbl.Font = Enum.Font.GothamMedium
+            distLbl.TextSize = 11
+            distLbl.Parent = holder
+        end
+    end
+
+    if ShowWeapon then
+        local wg = Instance.new("BillboardGui")
+        wg.Name = player.Name .. "_Weapon"
+        wg.Adornee = root
+        wg.Size = UDim2.new(0, 100, 0, 14)
+        wg.StudsOffset = Vector3.new(0, 2.6, 0)
+        wg.AlwaysOnTop = true
+        wg.MaxDistance = ESPRange > 0 and ESPRange or 2000
+        wg.Parent = ESPFolder
+
+        local wl = Instance.new("TextLabel")
+        wl.Name = "WeaponLbl"
+        wl.Size = UDim2.new(1, 0, 1, 0)
+        wl.BackgroundTransparency = 1
+        wl.Text = ""
+        wl.TextColor3 = Color3.fromRGB(255, 255, 100)
+        wl.TextStrokeTransparency = 0
+        wl.TextStrokeColor3 = Color3.new(0, 0, 0)
+        wl.Font = Enum.Font.GothamBold
+        wl.TextSize = 12
+        wl.Parent = wg
+    end
+end
+
+local function ClearAllESP() ESPFolder:ClearAllChildren() end
+
+local function RefreshAllESP()
+    ClearAllESP()
+    if ESPEnabled then
+        for _, player in pairs(Players:GetPlayers()) do
+            if player.Character then CreateESP(player) end
+        end
+    end
+end
+
+local glowPulse = 0
+
+RunService.RenderStepped:Connect(function(dt)
+    if not ESPEnabled then return end
+    glowPulse = (glowPulse + dt * 1.5) % (math.pi * 2)
+    local pulse = (math.sin(glowPulse) + 1) / 2
+
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            local root = player.Character:FindFirstChild("HumanoidRootPart")
+            local hum = player.Character:FindFirstChildOfClass("Humanoid")
+            local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            if root and myRoot then
+                local dist = (myRoot.Position - root.Position).Magnitude
+                if ESPRange > 0 and dist > ESPRange then
+                    RemoveESP(player)
+                    continue
+                end
+
+                if not ESPFolder:FindFirstChild(player.Name .. "_Box") and BoxESPEnabled then
+                    CreateESP(player)
+                end
+
+                local role = GetPlayerRole(player)
+                local color = GetRoleColor(role)
+
+                local chams = ESPFolder:FindFirstChild(player.Name .. "_Chams")
+                if chams then chams.FillColor = color; chams.OutlineColor = Color3.new(1,1,1) end
+
+                local box = ESPFolder:FindFirstChild(player.Name .. "_Box")
+                if box then
+                    local frame = box:FindFirstChild("Frame")
+                    if frame then
+                        local main = frame:FindFirstChild("Outline")
+                        if main then main.Color = color end
+                        local glow = frame:FindFirstChild("Glow")
+                        if glow then
+                            glow.Color = color
+                            glow.Transparency = 0.6 + (1 - pulse) * 0.25
+                        end
+                    end
+                    local cornerHolder = box:FindFirstChild("Corners")
+                    if cornerHolder then
+                        for _, bar in ipairs(cornerHolder:GetChildren()) do
+                            if bar:IsA("Frame") then bar.BackgroundColor3 = color end
+                        end
+                    end
+                end
+
+                local head = ESPFolder:FindFirstChild(player.Name .. "_Head")
+                if head then
+                    local dot = head:FindFirstChildOfClass("Frame")
+                    if dot then dot.BackgroundColor3 = color end
+                end
+
+                local healthGui = ESPFolder:FindFirstChild(player.Name .. "_Health")
+                if healthGui and hum then
+                    local bg = healthGui:FindFirstChild("Bg")
+                    local fill = bg and bg:FindFirstChild("Fill")
+                    if fill then
+                        local pct = math.clamp(hum.Health / hum.MaxHealth, 0, 1)
+                        fill.Size = UDim2.new(pct, 0, 1, 0)
+                        if pct > 0.6 then fill.BackgroundColor3 = Color3.fromRGB(80, 230, 120)
+                        elseif pct > 0.3 then fill.BackgroundColor3 = Color3.fromRGB(255, 200, 60)
+                        else fill.BackgroundColor3 = Color3.fromRGB(255, 70, 70) end
+                    end
+                end
+
+                local info = ESPFolder:FindFirstChild(player.Name .. "_Info")
+                if info then
+                    local holder = info:FindFirstChild("Holder")
+                    if holder then
+                        local roleLbl = holder:FindFirstChild("RoleLbl")
+                        if roleLbl then roleLbl.Text = GetRoleLabel(role); roleLbl.TextColor3 = color end
+                        local distLbl = holder:FindFirstChild("DistLbl")
+                        if distLbl then distLbl.Text = string.format("%dm", math.floor(dist)) end
+                    end
+                end
+
+                local wg = ESPFolder:FindFirstChild(player.Name .. "_Weapon")
+                if wg then
+                    local wl = wg:FindFirstChild("WeaponLbl")
+                    if wl then
+                        local char = player.Character
+                        local backpack = player:FindFirstChild("Backpack")
+                        if (char and char:FindFirstChild("Knife")) or (backpack and backpack:FindFirstChild("Knife")) then
+                            wl.Text = "🔪 KNIFE"
+                            wl.TextColor3 = Color3.fromRGB(255, 80, 80)
+                        elseif (char and (char:FindFirstChild("Gun") or char:FindFirstChild("Revolver")))
+                            or (backpack and (backpack:FindFirstChild("Gun") or backpack:FindFirstChild("Revolver"))) then
+                            wl.Text = "🔫 GUN"
+                            wl.TextColor3 = Color3.fromRGB(100, 200, 255)
+                        else
+                            wl.Text = ""
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
+
+local function CreateWorldChams(obj, color, nameText)
+    if not obj or not obj:IsA("BasePart") then return end
+    local id = obj:GetDebugId()
+    if ESPFolder:FindFirstChild(id) then return end
+
+    local highlight = Instance.new("Highlight")
+    highlight.Name = id
+    highlight.Adornee = obj
+    highlight.FillColor = color
+    highlight.OutlineColor = Color3.new(1, 1, 1)
+    highlight.FillTransparency = 0.4
+    highlight.OutlineTransparency = 0
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Parent = ESPFolder
+
+    local boxGui = Instance.new("BillboardGui")
+    boxGui.Name = id .. "_Label"
+    boxGui.Adornee = obj
+    boxGui.Size = UDim2.new(0, 100, 0, 40)
+    boxGui.StudsOffset = Vector3.new(0, 1.5, 0)
+    boxGui.AlwaysOnTop = true
+    boxGui.Parent = ESPFolder
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, 0, 1, 0)
+    label.BackgroundTransparency = 1
+    label.Text = nameText
+    label.TextColor3 = color
+    label.TextStrokeTransparency = 0
+    label.Font = Enum.Font.GothamBlack
+    label.TextSize = 14
+    label.Parent = boxGui
+
+    task.spawn(function()
+        while obj and obj:IsDescendantOf(workspace) and obj.Parent ~= nil do
+            task.wait(0.5)
+            if (nameText == "Gun" and not GunESPEnabled) or (nameText == "Coin" and not CoinESPEnabled) then break end
+        end
+        highlight:Destroy()
+        boxGui:Destroy()
+    end)
+end
+
+task.spawn(function()
+    while task.wait(1) do
+        if not CoinESPEnabled and not GunESPEnabled then continue end
+        local map = GetActiveMap()
+        if map then
+            if GunESPEnabled then
+                local gun = map:FindFirstChild("GunDrop")
+                if gun and gun:IsA("BasePart") then
+                    CreateWorldChams(gun, ESPColors.Gun, "Gun")
+                end
+            end
+            if CoinESPEnabled then
+                local container = map:FindFirstChild("CoinContainer")
+                if container then
+                    for _, coin in pairs(container:GetChildren()) do
+                        if coin.Name == "Coin_Server" and coin:IsA("BasePart") then
+                            CreateWorldChams(coin, ESPColors.Coin, "Coin")
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
+
+local function SetupPlayer(player)
+    player.CharacterAdded:Connect(function()
+        task.wait(0.5)
+        if ESPEnabled then CreateESP(player) end
+    end)
+    player.CharacterRemoving:Connect(function() RemoveESP(player) end)
+end
+
+Players.PlayerAdded:Connect(SetupPlayer)
+for _, player in pairs(Players:GetPlayers()) do SetupPlayer(player) end
+
+local PlayerLeft   = PlayerTab:CreateSection({ Title = "ESP", Description = "Visuals", Side = "Left" })
+local PlayerRight  = PlayerTab:CreateSection({ Title = "ESP Style", Description = "Options", Side = "Right" })
+local PlayerRight2 = PlayerTab:CreateSection({ Title = "World ESP", Description = "Items", Side = "Right" })
+
+PlayerLeft:AddToggle({
+    Text = "Enable ESP", Flag = "EnableESP", Default = false,
+    Callback = function(s) ESPEnabled = s; if s then RefreshAllESP() else ClearAllESP() end end
+})
+
+PlayerLeft:AddToggle({
+    Text = "Box ESP", Flag = "BoxESP", Default = true,
+    Callback = function(s) BoxESPEnabled = s; RefreshAllESP() end
+})
+
+PlayerLeft:AddToggle({
+    Text = "Corner Brackets", Flag = "Corners", Default = true,
+    Callback = function(s) CornerBrackets = s; RefreshAllESP() end
+})
+
+PlayerLeft:AddToggle({
+    Text = "Animated Glow", Flag = "Glow", Default = true,
+    Callback = function(s) GlowEnabled = s; RefreshAllESP() end
+})
+
+PlayerLeft:AddToggle({
+    Text = "Head Dot", Flag = "HeadDot", Default = true,
+    Callback = function(s) ShowHeadDot = s; RefreshAllESP() end
+})
+
+PlayerLeft:AddToggle({
+    Text = "Box Fill", Flag = "BoxFill", Default = false,
+    Callback = function(s) boxFillEnabled = s; RefreshAllESP() end
+})
+
+PlayerLeft:AddToggle({
+    Text = "Chams (Solid)", Flag = "Chams", Default = false,
+    Callback = function(s) ChamsEnabled = s; RefreshAllESP() end
+})
+
+PlayerRight:AddToggle({
+    Text = "Show Role Tag", Flag = "ShowRole", Default = true,
+    Callback = function(s) ShowRoleTags = s; RefreshAllESP() end
+})
+
+PlayerRight:AddToggle({
+    Text = "Show Names", Flag = "ShowNames", Default = true,
+    Callback = function(s) ShowNames = s; RefreshAllESP() end
+})
+
+PlayerRight:AddToggle({
+    Text = "Show Distance", Flag = "ShowDist", Default = true,
+    Callback = function(s) ShowDistance = s; RefreshAllESP() end
+})
+
+PlayerRight:AddToggle({
+    Text = "Show Weapon", Flag = "ShowWeapon", Default = true,
+    Callback = function(s) ShowWeapon = s; RefreshAllESP() end
+})
+
+PlayerRight:AddToggle({
+    Text = "Show Health Bar", Flag = "ShowHealthBar", Default = false,
+    Callback = function(s) ShowHealthBar = s; RefreshAllESP() end
+})
+
+PlayerRight:AddSlider({
+    Text = "Box Thickness", Flag = "ESPThick",
+    Min = 0.5, Max = 5, Default = 1.5, Decimals = true,
+    Callback = function(v) ESPThickness = v; RefreshAllESP() end
+})
+
+PlayerRight:AddSlider({
+    Text = "Max Distance (0 = inf)", Flag = "ESPRange",
+    Min = 0, Max = 2000, Default = 500,
+    Callback = function(v) ESPRange = v end
+})
+
+PlayerRight2:AddToggle({
+    Text = "Gun Drop Chams", Flag = "GunESP", Default = false,
+    Callback = function(s) GunESPEnabled = s; if not s then ClearAllESP() end end
+})
+
+PlayerRight2:AddToggle({
+    Text = "Coin Chams", Flag = "CoinESP", Default = false,
+    Callback = function(s) CoinESPEnabled = s; if not s then ClearAllESP() end end
+})
+
+-- ============================================================
+-- MAIN TAB - MOVEMENT
+-- ============================================================
+local SpeedEnabled = false
+local SpeedValue = 50
+local JumpEnabled = false
+local JumpValue = 70
+local InfiniteJumpEnabled = false
+local SpinBotEnabled = false
+local SpinSpeed = 25
+local NoClipEnabled = false
+
+-- ============================================================
+-- MOBILE FLY
+-- ============================================================
+local MobileFlyEnabled = false
+local MobileFlySpeed = 50
+local FlyVelocity = nil
+local FlyGyro = nil
+local flyUpHeld = false
+local flyDownHeld = false
+
+local flyGui = Instance.new("ScreenGui")
+flyGui.Name = "MobileFlyControls"
+flyGui.ResetOnSpawn = false
+flyGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+local flyFrame = Instance.new("Frame")
+flyFrame.Size = UDim2.new(0, 120, 0, 180)
+flyFrame.Position = UDim2.new(1, -140, 0.5, -90)
+flyFrame.BackgroundTransparency = 1
+flyFrame.Visible = false
+flyFrame.ZIndex = 100
+flyFrame.Parent = flyGui
+
+local upBtn = Instance.new("TextButton")
+upBtn.Size = UDim2.new(1, 0, 0, 80)
+upBtn.Position = UDim2.new(0, 0, 0, 0)
+upBtn.BackgroundColor3 = Color3.fromRGB(140, 120, 200)
+upBtn.BackgroundTransparency = 0.35
+upBtn.Text = "▲"
+upBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+upBtn.TextSize = 36
+upBtn.Font = Enum.Font.GothamBold
+upBtn.AutoButtonColor = false
+upBtn.ZIndex = 101
+upBtn.Parent = flyFrame
+
+local upCorner = Instance.new("UICorner")
+upCorner.CornerRadius = UDim.new(0, 12)
+upCorner.Parent = upBtn
+
+local downBtn = Instance.new("TextButton")
+downBtn.Size = UDim2.new(1, 0, 0, 80)
+downBtn.Position = UDim2.new(0, 0, 1, -80)
+downBtn.BackgroundColor3 = Color3.fromRGB(140, 120, 200)
+downBtn.BackgroundTransparency = 0.35
+downBtn.Text = "▼"
+downBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+downBtn.TextSize = 36
+downBtn.Font = Enum.Font.GothamBold
+downBtn.AutoButtonColor = false
+downBtn.ZIndex = 101
+downBtn.Parent = flyFrame
+
+local downCorner = Instance.new("UICorner")
+downCorner.CornerRadius = UDim.new(0, 12)
+downCorner.Parent = downBtn
+
+upBtn.MouseButton1Down:Connect(function() flyUpHeld = true end)
+upBtn.MouseButton1Up:Connect(function() flyUpHeld = false end)
+upBtn.MouseLeave:Connect(function() flyUpHeld = false end)
+
+downBtn.MouseButton1Down:Connect(function() flyDownHeld = true end)
+downBtn.MouseButton1Up:Connect(function() flyDownHeld = false end)
+downBtn.MouseLeave:Connect(function() flyDownHeld = false end)
+
+upBtn.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch then flyUpHeld = true end
+end)
+upBtn.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch then flyUpHeld = false end
+end)
+
+downBtn.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch then flyDownHeld = true end
+end)
+downBtn.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch then flyDownHeld = false end
+end)
+
+local function StartMobileFly()
+    local character = LocalPlayer.Character
+    if not character then return end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local root = character:FindFirstChild("HumanoidRootPart")
+    if not humanoid or not root then return end
+
+    humanoid.PlatformStand = true
+
+    if FlyVelocity then FlyVelocity:Destroy() end
+    if FlyGyro then FlyGyro:Destroy() end
+
+    FlyVelocity = Instance.new("BodyVelocity")
+    FlyVelocity.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+    FlyVelocity.Velocity = Vector3.zero
+    FlyVelocity.Parent = root
+
+    FlyGyro = Instance.new("BodyGyro")
+    FlyGyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+    FlyGyro.P = 10000
+    FlyGyro.Parent = root
+
+    flyFrame.Visible = true
+
+    local connection
+    connection = RunService.RenderStepped:Connect(function()
+        if not MobileFlyEnabled or not character.Parent then
+            connection:Disconnect()
+            return
+        end
+
+        local cam = workspace.CurrentCamera
+        local moveDir = humanoid.MoveDirection
+        local velocity = Vector3.zero
+
+        if moveDir.Magnitude > 0 then
+            velocity = moveDir.Unit * MobileFlySpeed
+        end
+
+        if flyUpHeld then
+            velocity = velocity + Vector3.new(0, MobileFlySpeed, 0)
+        end
+        if flyDownHeld then
+            velocity = velocity - Vector3.new(0, MobileFlySpeed, 0)
+        end
+
+        FlyVelocity.Velocity = velocity
+        FlyGyro.CFrame = CFrame.new(root.Position, root.Position + cam.CFrame.LookVector)
+    end)
+end
+
+local function StopMobileFly()
+    local character = LocalPlayer.Character
+    if character then
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        if humanoid then humanoid.PlatformStand = false end
+    end
+    if FlyVelocity then FlyVelocity:Destroy(); FlyVelocity = nil end
+    if FlyGyro then FlyGyro:Destroy(); FlyGyro = nil end
+    flyFrame.Visible = false
+end
+
+LocalPlayer.CharacterAdded:Connect(function()
+    task.wait(0.5)
+    if MobileFlyEnabled then StartMobileFly() end
+end)
+
+-- ============================================================
+-- MOVEMENT LOOPS
+-- ============================================================
+RunService.Stepped:Connect(function()
+    if NoClipEnabled then
+        local character = LocalPlayer.Character
+        if character then
+            for _, part in pairs(character:GetDescendants()) do
+                if part:IsA("BasePart") and part.CanCollide then part.CanCollide = false end
+            end
+        end
+    end
+end)
+
+UserInputService.JumpRequest:Connect(function()
+    if InfiniteJumpEnabled then
+        local character = LocalPlayer.Character
+        if character then
+            local humanoid = character:FindFirstChildOfClass("Humanoid")
+            if humanoid then humanoid:ChangeState(Enum.HumanoidStateType.Jumping) end
+        end
+    end
+end)
+
+RunService.Heartbeat:Connect(function()
+    local character = LocalPlayer.Character
+    if character and character:FindFirstChild("HumanoidRootPart") and character:FindFirstChildOfClass("Humanoid") then
+        local root = character.HumanoidRootPart
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        if SpinBotEnabled then
+            if humanoid.AutoRotate then humanoid.AutoRotate = false end
+            root.CFrame = root.CFrame * CFrame.Angles(0, math.rad(SpinSpeed), 0)
+        else
+            if not humanoid.AutoRotate then humanoid.AutoRotate = true end
+        end
+    end
+end)
+
+local function ApplyStats()
+    local character = LocalPlayer.Character
+    if not character then return end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if not humanoid then return end
+    if SpeedEnabled then humanoid.WalkSpeed = SpeedValue else humanoid.WalkSpeed = 16 end
+    if JumpEnabled then humanoid.UseJumpPower = true; humanoid.JumpPower = JumpValue else humanoid.JumpPower = 50 end
+end
+
+LocalPlayer.CharacterAdded:Connect(function()
+    task.wait(0.5)
+    ApplyStats()
+end)
+
+local MainLeft = MainTab:CreateSection({ Title = "Speed & Jump", Description = "Movement stats", Side = "Left" })
+local MainRight = MainTab:CreateSection({ Title = "Fly & Extras", Description = "Mobile-friendly fly", Side = "Right" })
+
+MainLeft:AddToggle({
+    Text = "Speed (Enable)", Flag = "SpeedEnabled", Default = false,
+    Callback = function(s) SpeedEnabled = s; ApplyStats() end
+})
+
+MainLeft:AddSlider({
+    Text = "Speed Value", Flag = "SpeedValue",
+    Min = 16, Max = 200, Default = 50,
+    Callback = function(v) SpeedValue = v; if SpeedEnabled then ApplyStats() end end
+})
+
+MainLeft:AddToggle({
+    Text = "JumpPower (Enable)", Flag = "JumpEnabled", Default = false,
+    Callback = function(s) JumpEnabled = s; ApplyStats() end
+})
+
+MainLeft:AddSlider({
+    Text = "JumpPower Value", Flag = "JumpValue",
+    Min = 50, Max = 200, Default = 70,
+    Callback = function(v) JumpValue = v; if JumpEnabled then ApplyStats() end end
+})
+
+MainLeft:AddToggle({
+    Text = "Infinite Jump", Flag = "InfiniteJump", Default = false,
+    Callback = function(s) InfiniteJumpEnabled = s end
+})
+
+MainRight:AddToggle({
+    Text = "Fly (Mobile) 📱", Flag = "MobileFly", Default = false,
+    Callback = function(s)
+        MobileFlyEnabled = s
+        if s then StartMobileFly() else StopMobileFly() end
+    end
+})
+
+MainRight:AddSlider({
+    Text = "Fly Speed", Flag = "MobileFlySpeed",
+    Min = 10, Max = 200, Default = 50,
+    Callback = function(v) MobileFlySpeed = v end
+})
+
+MainRight:AddToggle({
+    Text = "NoClip (Persistent)", Flag = "NoClip", Default = false,
+    Callback = function(s) NoClipEnabled = s end
+})
+
+MainRight:AddToggle({
+    Text = "SpinBot", Flag = "SpinBot", Default = false,
+    Callback = function(s)
+        SpinBotEnabled = s
+        if not s then
+            local character = LocalPlayer.Character
+            if character then
+                local humanoid = character:FindFirstChildOfClass("Humanoid")
+                if humanoid then humanoid.AutoRotate = true end
+            end
+        end
+    end
+})
+
+MainRight:AddSlider({
+    Text = "Spin Speed", Flag = "SpinSpeed",
+    Min = 1, Max = 100, Default = 25,
+    Callback = function(v) SpinSpeed = v end
+})
+
+-- ============================================================
+-- ROLE CHANGE NOTIFICATION
+-- ============================================================
+local lastRole = "Innocent"
+task.spawn(function()
+    while task.wait(1) do
+        local role = GetPlayerRole(LocalPlayer)
+        if role ~= lastRole then
+            if role == "Murderer" then
+                Window:Notify({
+                    Title = "Role Detected",
+                    Content = "You are the Murderer!",
+                    Icon = "sword",
+                    Duration = 4,
+                    Color = NullLib.Theme.Bad
+                })
+            elseif role == "Sheriff" then
+                Window:Notify({
+                    Title = "Role Detected",
+                    Content = "You are the Sheriff!",
+                    Icon = "shield",
+                    Duration = 4,
+                    Color = NullLib.Theme.Accent
+                })
+            end
+            lastRole = role
+        end
+    end
+end)
+
+-- ============================================================
+-- DONE
+-- ============================================================
+Window:Notify({
+    Title = "2btr Hub",
+    Content = "Loaded! Mobile fly + ESP + Aimbot + Auto Kill + Emotes",
+    Icon = "check-circle",
+    Duration = 4,
+    Color = NullLib.Theme.Good
+})
